@@ -50,7 +50,7 @@ def set_output(
         is_preview_vspreview = bool(sys.modules.get("__vspreview__"))
 
         if is_preview_vspreview:
-            from vspreview.api import set_output as vsp_out
+            from vspreview.api import set_output as vsp_out  # type: ignore
 
             args = KwargsT(name=name, cache=cache or True, disable_comp=not allow_comp)
             if kwargs:
@@ -80,7 +80,7 @@ def _print_frameinfo(clip: vs.VideoNode, title: str = "") -> vs.VideoNode:
         return clip
 
     clip = core.std.FrameEval(clip, partial(FrameProps, clip=clip), prop_src=clip)
-    clip = core.sub.Subtitle(clip, text=["".join(["\n"] * 4) + title], style=style)
+    clip = core.sub.Subtitle(clip, text="".join(["\n"] * 4) + title, style=style)
     return clip
 
 

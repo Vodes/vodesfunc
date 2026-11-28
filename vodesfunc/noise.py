@@ -75,7 +75,7 @@ def adaptive_grain(
     if scale >= 2:
         raise ValueError("adaptive_grain: Scale has to be a number below 2. (Default is 1, to disable scaling)")
 
-    mask = core.adg.Mask(clip.std.PlaneStats() if luma_scaling >= 0 else clip.std.Invert().std.PlaneStats(), abs(luma_scaling))
+    mask = core.vszip.AdaptiveGrainMask(clip if luma_scaling >= 0 else clip.std.Invert(), abs(luma_scaling))
     ogdepth = get_depth(clip)
 
     # Type 4 depends on the input clip and as such should not be static, averaged or scaled
