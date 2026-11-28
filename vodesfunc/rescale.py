@@ -136,10 +136,10 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
                                     If you want `border_handling`, pass that as a parameter to the kernel.
         :param height:              Height to descale to
         :param width:               Width to descale to. Please be absolutely certain of what you're doing if you're using get_w for this.
-        :param src_left:            Used to select the source region of the input to use. Can also be used to shift the image. Defaults to the whole image.
-        :param src_top:             See above.
-        :param src_width:           See above.
-        :param src_height:          See above.
+        :param src_left:            Left edge of the source region. Defaults to 0.
+        :param src_top:             Top edge of the source region. Defaults to 0.
+        :param src_width:           Width of the source region. Defaults to the target width.
+        :param src_height:          Height of the source region. Defaults to the target height.
         :param mode:                Whether to descale only height, only width, or both.
                                     "h" or "w" respectively for the former two.
         :param ignore_mask:         Manual mask of areas to ignore in the descale process. This is most commonly used to avoid clipping.\n
@@ -155,7 +155,16 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         self.field_based = FieldBased.PROGRESSIVE  # otherwise currently unsupported
         self.sample_grid_model = SampleGridModel.MATCH_EDGES  # otherwise currently (?) unsupported
 
-        self._raw_non_fieldbased_descale(clip, width, height, src_left, src_top, src_width, src_height, mode)
+        self._raw_non_fieldbased_descale(
+            clip,
+            width,
+            height,
+            src_left=0 if src_left is None else src_left,
+            src_top=0 if src_top is None else src_top,
+            src_width=width if src_width is None else src_width,
+            src_height=height if src_height is None else src_height,
+            mode=mode,
+        )
 
         self.descaled = self.descaled.std.CopyFrameProps(clip)
         self.rescaled = self.rescaled.std.CopyFrameProps(clip)
