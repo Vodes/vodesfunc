@@ -1,0 +1,36 @@
+name: Lint
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    env:
+      PYTHON_VER: "3.14"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VER }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Run vsstubs
+        run: uv run --no-sync vsstubs
+
+      - name: Run ruff check (Python ${{ env.PYTHON_VER }})
+        run: uv run --no-sync ruff check ./vodesfunc/
+
+      - name: Run Pyrefly (Python ${{ env.PYTHON_VER }})
+        run: uv run --no-sync pyrefly check
+
+      - name: Run ruff format (Python ${{ env.PYTHON_VER }})
+        run: uv run --no-sync ruff format --check ./vodesfunc/
