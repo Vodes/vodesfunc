@@ -114,14 +114,18 @@ def adaptive_grain(
 
     if fade_edges:
         if lo is None:
-            lo = [scale_val8x(16), scale_val8x(16, True)]
-        elif not isinstance(lo, list):
-            lo = [scale_val8x(lo), scale_val8x(lo, True)]
+            lo_vals: Sequence[float] = [scale_val8x(16), scale_val8x(16, True)]
+        elif isinstance(lo, int):
+            lo_vals = [scale_val8x(lo), scale_val8x(lo, True)]
+        else:
+            lo_vals = lo
 
         if hi is None:
-            hi = [scale_val8x(235), scale_val8x(240, True)]
-        elif not isinstance(hi, list):
-            hi = [scale_val8x(hi), scale_val8x(hi, True)]
+            hi_vals: Sequence[float] = [scale_val8x(235), scale_val8x(240, True)]
+        elif isinstance(hi, int):
+            hi_vals = [scale_val8x(hi), scale_val8x(hi, True)]
+        else:
+            hi_vals = hi
 
         limit_expr = "x y {0} - abs - {1} < x y {0} - abs + {2} > or x y {0} - x + ?"
         if clip.format.sample_type == vs.INTEGER:
@@ -129,7 +133,9 @@ def adaptive_grain(
         else:
             limit_expr = [limit_expr, "x y abs + {2} > x abs y - {1} < or x x y + ?"]
 
-        grained = core.std.Expr([clip, grained], [limit_expr[_].format(neutral, lo[_], hi[_]) for _ in range(0, clip.format.num_planes - 1)])
+        grained = core.std.Expr(
+            [clip, grained], [limit_expr[_].format(neutral, lo_vals[_], hi_vals[_]) for _ in range(0, clip.format.num_planes - 1)]
+        )
 
         if protect_neutral and strength[1] > 0 and clip.format.color_family == vs.YUV:
             format444 = core.query_video_format(vs.YUV, clip.format.sample_type, ogdepth, 0, 0)

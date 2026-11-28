@@ -89,7 +89,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         clip = self.funcutil.work_clip
 
         if isinstance(height, float) and len(stack := inspect.stack()) > 1:
-            has_getw = [ctx for ctx in stack[1].code_context if "get_w" in ctx.lower()]
+            has_getw = [ctx for ctx in (stack[1].code_context or []) if "get_w" in ctx.lower()]
             if has_getw:
                 print("RescaleBuilder: Please make sure get_w returns the width you really want!")
 
@@ -345,6 +345,8 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         return self
 
     def _apply_masks(self):
+        if self.upscaled is None:
+            return
         wclip = self.funcutil.work_clip
         if isinstance(self.errormask_clip, vs.VideoNode) and isinstance(self.linemask_clip, vs.VideoNode):
             self.final_mask = norm_expr([self.linemask_clip, self.errormask_clip], "x y - 0 1 clip")

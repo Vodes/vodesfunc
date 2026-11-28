@@ -51,6 +51,9 @@ def dirty_prop_set(
     bbm = awf.bbmod(clip, 1, 1, 1, 1, thresh=50, blur=666)
     mask = get_y(core.std.FrameEval(clip, partial(_get_mask, clip_a=clip, clip_b=bbm), clip)).std.PlaneStats()
 
+    if prop_name is None:
+        raise ValueError("dirty_prop_set: prop_name cannot be None!")
+
     if isinstance(src_prop_val, int) and isinstance(bbm_prop_val, int):
         bbm_prop, src_prop = [c.std.SetFrameProp(prop=prop_name, intval=i) for c, i in zip([bbm, clip], [bbm_prop_val, src_prop_val])]
     else:
@@ -60,7 +63,7 @@ def dirty_prop_set(
 
 
 # fmt: off
-def get_border_crop(input_clip: vs.VideoNode, base: RescaleBase, override_window: int | None = None) -> tuple[int]:
+def get_border_crop(input_clip: vs.VideoNode, base: RescaleBase, override_window: int | None = None) -> tuple[int, int, int, int]:
     """Get the crops for the border handling masking."""
 
     kernel_window = override_window or base.kernel.kernel_radius

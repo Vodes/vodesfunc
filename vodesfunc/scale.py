@@ -14,7 +14,9 @@ class Lanczos_PreSS(Lanczos):
     """
 
     @inject_self.init_kwargs.clean
-    def scale(self, clip: vs.VideoNode, width: int, height: int, shift: tuple[float, float] = (0, 0), **kwargs) -> vs.VideoNode:
+    def scale(  # type: ignore[bad-override]
+        self, clip: vs.VideoNode, width: int | None = None, height: int | None = None, shift: tuple[float, float] = (0, 0), **kwargs
+    ) -> vs.VideoNode:
         if width != clip.width * 2 or height != clip.height * 2:
             raise ValueError("Lanczos_PreSS: You're probably not using this correctly.")
         return Lanczos().scale(clip, width, height, (-0.25, -0.25))

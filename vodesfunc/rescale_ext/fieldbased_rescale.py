@@ -37,10 +37,10 @@ class RescBuildFB(RescaleBase):
             shift_top = descale_args.pop("src_top", False) or shift[0]
             shift_left = descale_args.pop("src_left", False) or shift[1]
 
-            shift = [
+            shift = (
                 shift_top + (self.height != wclip.height and self.border_handling) * 10,
                 shift_left + (self.width != wclip.width and self.border_handling) * 10,
-            ]
+            )
 
             src_width = descale_args.pop("src_width", wclip.width)
             src_height = descale_args.pop("src_height", wclip.height)

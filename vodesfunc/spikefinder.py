@@ -39,7 +39,7 @@ class NVENC_H265(VideoEncoder):
     def encode(self, clip: vs.VideoNode, outfile: PathLike | None = None) -> VideoFile:
         bits = get_depth(clip)
         if bits > 10:
-            warn("This encoder does not support a bit depth over 10.\nClip will be dithered to 10 bit.", self, 2)
+            warn("This encoder does not support a bit depth over 10.\nClip will be dithered to 10 bit.", self)
             clip = finalize_clip(clip, 10)
             bits = 10
         if self.ensure_props:
@@ -156,6 +156,7 @@ def find_spikes(
     :param export_file:     Export the ranges to a bookmarks file with the given name. None to disable.
     :param ignore_existing: Run again and overwrite the exported file if it exists. By default it won't run again.
     """
+    out_file: Path | None = None
     if export_file:
         out_file = make_output(export_file, "bookmarks", user_passed=export_file)
         if out_file.exists():
@@ -188,7 +189,7 @@ def find_spikes(
     ranges_int = normalize_ranges_to_list(ranges)
     final_ranges = normalize_list_to_ranges(ranges_int)
 
-    if export_file:
+    if out_file is not None:
         out_file.parent.mkdir(exist_ok=True)
         with open(out_file, "w", encoding="utf-8") as writer:
             all_nums = list[int]()

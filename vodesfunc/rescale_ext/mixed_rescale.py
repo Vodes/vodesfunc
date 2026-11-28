@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from vstools import vs, core, VSObject
 from vsexprtools import norm_expr
 from typing import TYPE_CHECKING, MutableMapping
@@ -43,7 +44,8 @@ class RescBuildMixed(RescaleBase):
     def _add_index_to_clips(self):
         self.descaled = self.descaled.std.SetFrameProp("RB_Target", self.index)
         self.rescaled = self.rescaled.std.SetFrameProp("RB_Target", self.index)
-        self.upscaled = self.upscaled.std.SetFrameProp("RB_Target", self.index)
+        if self.upscaled is not None:
+            self.upscaled = self.upscaled.std.SetFrameProp("RB_Target", self.index)
 
 
 class MixedRB(VSObject):
@@ -105,7 +107,7 @@ class MixedRB(VSObject):
 
             idx_frames.append((i, fcurr))
 
-        def _select(n: int, f: vs.VideoFrame) -> vs.VideoFrame:
+        def _select(n: int, f: Sequence[vs.VideoFrame]) -> vs.VideoFrame:
             return min(idx_frames, key=lambda i: f[i[0]][0][0, 0])[1]
 
         _select_clip = blank.std.ModifyFrame(map_prop_srcs, _select)
@@ -117,9 +119,9 @@ class MixedRB(VSObject):
                 raise ValueError("Requested clip was None")
 
             base = base.std.BlankClip(keep=True)
-            clips = [c or base for c in clips]
+            resolved_clips: list[vs.VideoNode] = [c or base for c in clips]
 
-            return core.std.FrameEval(base, lambda n, f: clips[f[0][0, 0]], _select_clip)
+            return core.std.FrameEval(base, lambda n, f: resolved_clips[int(f[0][0, 0])], _select_clip)
 
         self.upscaled = _selector([t.final()[1] for t in targets])
         self.final = self.upscaled

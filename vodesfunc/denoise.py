@@ -46,7 +46,7 @@ class MVPresets:
 def VMDegrain(
     src: vs.VideoNode,
     thSAD: int = 60,
-    prefilter: vs.VideoNode | int = 2,
+    prefilter: vs.VideoNode | Prefilter | int = 2,
     smooth: bool = True,
     block_size: int | None = None,
     refine: int = 2,
@@ -106,7 +106,7 @@ def VMDegrain(
     if smooth:
         from vstools import sc_detect
 
-        out = sc_detect(out, 0.12) # zsmooth default, replacing misc.SCDetect
+        out = sc_detect(out, 0.12)  # zsmooth default, replacing misc.SCDetect
         out = core.zsmooth.TTempSmooth(out, maxr=1, thresh=1, mdiff=0, strength=1, scthresh=-1)
 
     return (futil.return_clip(out, src), mv)
@@ -118,7 +118,7 @@ def schizo_denoise(
     thSAD: int = 60,
     radius: int | list[int] = 2,
     nlm_a: int = 2,
-    prefilter: vs.VideoNode | int = 2,
+    prefilter: vs.VideoNode | Prefilter | int = 2,
     cuda: bool | list[bool] = True,
     csharp: int | bool | Callable[[vs.VideoNode, vs.VideoNode, MVTools], vs.VideoNode] = False,
     **kwargs,
@@ -168,19 +168,14 @@ def schizo_denoise(
     else:
         nlmfunc = core.vszipcl.NLMeans
 
-    nlmargs = dict(
-        a=nlm_a, 
-        d=radius[1],
-        channels="UV", 
-        num_streams=2
-    )
+    nlmargs = dict(a=nlm_a, d=radius[1], channels="UV", num_streams=2)
 
     if len(sigma) == 3:
-        clip_u = nlmfunc(clip, h=sigma[1], **nlmargs) # type: ignore
-        clip_v = nlmfunc(clip, h=sigma[2], **nlmargs) # type: ignore
+        clip_u = nlmfunc(clip, h=sigma[1], **nlmargs)  # type: ignore
+        clip_v = nlmfunc(clip, h=sigma[2], **nlmargs)  # type: ignore
         nlm = join(get_y(clip), get_u(clip_u), get_v(clip_v))  # type: ignore
     else:
-        clip_uv = nlmfunc(clip, h=sigma[1], **nlmargs) # type: ignore
+        clip_uv = nlmfunc(clip, h=sigma[1], **nlmargs)  # type: ignore
         nlm = join(clip, clip_uv)  # type: ignore
 
     # 'Extract' possible bm3d args before passing kwargs to mvtools :)

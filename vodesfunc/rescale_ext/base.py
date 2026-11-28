@@ -1,5 +1,5 @@
 from jetpytools import KwargsT
-from vstools import FunctionUtil, vs, FieldBasedLike, core, VSObject
+from vstools import FunctionUtil, vs, FieldBased, core, VSObject
 from vskernels import Kernel, BorderHandling, SampleGridModel
 from vsscale import ScalingArgs
 from typing import Self, MutableMapping, TYPE_CHECKING, Callable
@@ -24,7 +24,7 @@ class RescaleBase(RescaleNumbers, VSObject):
     post_crop: KwargsT
     rescale_args: KwargsT
     descale_func_args: KwargsT
-    field_based: FieldBasedLike | None = None
+    field_based: FieldBased = FieldBased.PROGRESSIVE
     sample_grid_model: SampleGridModel = SampleGridModel.MATCH_EDGES
     ignore_mask: bool | vs.VideoNode | Ignore_Mask_Func
 
