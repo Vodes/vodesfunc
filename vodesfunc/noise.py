@@ -1,5 +1,6 @@
 from typing import Sequence, Callable
 from jetpytools import normalize_seq, mod4
+from vsjetpack import deprecated
 from vstools import vs, core, get_depth, scale_value, split, get_neutral_value, get_peak_value
 from vskernels import Scaler, Lanczos, Bicubic
 
@@ -12,6 +13,10 @@ itype4 = {"type": 2, "size": 0.769, "sharp": Bicubic(b=-1 / 2, c=1 / 4), "protec
 """Also the vodesfunc type 4 preset but 'should' work for vsdeband grainers."""
 
 
+@deprecated(
+    "adaptive_grain is deprecated. Use `vsdeband.Grainer` from vsjetpack instead.",
+    category=DeprecationWarning,
+)
 def adaptive_grain(
     clip: vs.VideoNode,
     strength: float | list[float] = [2.0, 0.5],
@@ -33,6 +38,17 @@ def adaptive_grain(
     **kwargs,
 ) -> vs.VideoNode:
     """
+    Deprecated: Use `vsdeband.Grainer` from vsjetpack instead.
+
+    Migration notes:
+        - Temporal averaging: `temporal=(temporal_average / 100, (temporal_radius - 1) // 2)`<br>
+          (e.g. default `25, 3` -> `temporal=(0.25, 1)` or `temporal=0.25`; omit or pass `(0.0, 0)` to disable).
+        - Scaling: `scale = 1 / (2 - old_scale)`<br>
+          (e.g. `0.7` -> `1 / 1.3` (~`0.769`), `1.5` -> `2.0`).
+        - Size:<br>
+            Grainer supports the vs-noise size parameter too; they're just hidden behind kwargs.<br>
+            Can be a single value interpreted as both x and y or a **tuple** specifying both explicitly. Not a list.
+
     Very frankenstein'd mix of setsu's and the original adptvgrnMod
     Only supports https://github.com/wwww-wwww/vs-noise and has some stuff I don't need stripped out.
 
