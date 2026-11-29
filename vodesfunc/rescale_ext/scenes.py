@@ -32,17 +32,18 @@ def apply_ranges(
         ]
         targets = [t.double().linemask().errormask().downscale() for t in targets]
 
-        get_descale_ranges(targets, avg_error_thr=0.04, ind_error_thr=0.06, filename="example.json")
-        clip = apply_ranges(targets, filename="example.json")
+        get_descale_ranges(targets, avg_error_thr=0.04, ind_error_thr=0.06, filename="example.toml")
+        clip = apply_ranges(targets, filename="example.toml")
     ```
 
     :param targets:     List of RescaleBuilders to be used and picked from.
-    :param filename:    Json file containing the results of a previous `get_descale_ranges` run.
+    :param filename:    TOML file containing the results of a previous `get_descale_ranges` run.
 
     :return:            Final output of the picked RescaleBuilder or the unfiltered input clip when none matched.
     """
-    result = targets[0].funcutil.clip.std.SetFrameProps(RB_Target=0)
-    scene_ranges = _load_ranges(Path(filename))
+    source = targets[0].funcutil.clip
+    result = source.std.SetFrameProps(RB_Target=0)
+    scene_ranges = _load_ranges(Path(filename), source, len(targets), apply_ranges)
     for index, (target, ranges) in enumerate(zip(targets, scene_ranges, strict=True), start=1):
         if ranges:
             clip = target.final()[1].std.SetFrameProps(RB_Target=index)

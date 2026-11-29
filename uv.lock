@@ -1685,6 +1685,8 @@ name = "vodesfunc"
 source = { editable = "." }
 dependencies = [
     { name = "packaging" },
+    { name = "pydantic" },
+    { name = "tomlkit" },
     { name = "vapoursynth" },
     { name = "vapoursynth-mvutensils" },
     { name = "vapoursynth-vszip" },
@@ -1712,6 +1714,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "packaging", specifier = ">=23.2" },
+    { name = "pydantic", specifier = ">=2.0.0" },
+    { name = "tomlkit", specifier = ">=0.13.0" },
     { name = "vapoursynth", specifier = ">=81" },
     { name = "vapoursynth-mvutensils", specifier = ">=10" },
     { name = "vapoursynth-vszip", specifier = ">=24.0.0" },

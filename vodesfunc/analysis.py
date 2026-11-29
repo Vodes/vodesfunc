@@ -2,15 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from itertools import pairwise
-from json import dumps, loads
 from math import isfinite
 from os import PathLike
 from pathlib import Path
 from statistics import fmean
 from tempfile import NamedTemporaryFile
+import tomllib
 from typing import TYPE_CHECKING
 
-from jetpytools import CustomStrEnum, CustomValueError
+from jetpytools import CustomStrEnum, CustomValueError, FuncExcept
+from pydantic import StrictInt, TypeAdapter, ValidationError
+import tomlkit
 from vsexprtools import ExprOp, norm_expr
 from vsmasktools import MaskLike, Sobel, normalize_mask
 from vstools import clip_data_gather, get_prop, merge_clip_props, normalize_ranges, vs
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
 __all__ = ["MetricMode", "get_descale_ranges"]
 
 type BorderCrop = bool | int | tuple[int, int, int, int]
+_RangeFileAdapter = TypeAdapter(dict[str, list[StrictInt | tuple[StrictInt, StrictInt]]])
 
 
 class MetricMode(CustomStrEnum):
@@ -74,7 +77,7 @@ def get_descale_ranges(
     :param borders_aware:   Border crop used for scoring, or True to use each kernel's radius.
                             Defaults to 10 pixels for SOBEL_NORMALIZED and 8 for other metrics.
     :param pixel_error_thr: Pixel differences at or below this value are ignored for SOBEL_NORMALIZED.
-    :param filename:        Save or reuse a JSON file of ranges. Relative names use the working directory.
+    :param filename:        Save or reuse a TOML file of ranges. Relative names use the working directory.
                             Delete the file to rerun analysis after changing the source, targets, or settings.
     :param progress:        Display a progress bar during analysis.
 
@@ -96,7 +99,7 @@ def get_descale_ranges(
 
     cache = Path(filename) if filename else None
     if cache is not None and cache.exists():
-        return _load_ranges(cache)
+        return _load_ranges(cache, source, len(candidates), get_descale_ranges)
 
     luma = candidates[0].funcutil.work_clip
     scenes: Sequence[tuple[int, int]] | None = list(pairwise(_get_scene_boundaries(source, scene_starts))) if scene_starts is not None else None
@@ -120,14 +123,60 @@ def get_descale_ranges(
     if cache is not None:
         cache.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache.parent, delete_on_close=False) as handle:
-            handle.write(dumps(ranges) + "\n")
+            handle.write(_dump_ranges(candidates, ranges))
             handle.close()
             Path(handle.name).replace(cache)
     return ranges
 
 
-def _load_ranges(path: Path) -> list[list[tuple[int, int]]]:
-    return [[(start, stop) for start, stop in group] for group in loads(path.read_text(encoding="utf-8"))]
+def _describe_candidate(candidate: RescaleBuilder) -> str:
+    args = candidate.descale_func_args
+    shift_top, shift_left = args.get("shift", (0, 0))
+    extras = [
+        *(
+            (f"descaled={candidate.descaled.width}x{candidate.descaled.height}",)
+            if (candidate.descaled.width, candidate.descaled.height) != (candidate.width, candidate.height)
+            else ()
+        ),
+        *((f"src_left={x:.10g}",) if (x := args.get("src_left", shift_left)) else ()),
+        *((f"src_top={y:.10g}",) if (y := args.get("src_top", shift_top)) else ()),
+        *((candidate.field_based.name,) if candidate.field_based.is_inter else ()),
+    ]
+    res = f"{candidate.width:.10g}x{candidate.height:.10g}"
+    return f"{candidate.kernel.pretty_string} | {res}" + (f" ({', '.join(extras)})" if extras else "")
+
+
+def _dump_ranges(candidates: Sequence[RescaleBuilder], ranges: Sequence[Sequence[tuple[int, int]]]) -> str:
+    doc = tomlkit.document()
+    doc.add(tomlkit.comment("Inclusive frame ranges for vodesfunc.apply_ranges (1-based RB_Target order)."))
+    for index, (candidate, candidate_ranges) in enumerate(zip(candidates, ranges, strict=True), start=1):
+        doc.add(tomlkit.nl())
+        doc.add(tomlkit.comment(f"Target {index}: {_describe_candidate(candidate)}"))
+        arr = tomlkit.array().multiline(True)
+        arr.extend([list(r) for r in candidate_ranges])
+        doc[f"target_{index}"] = arr
+    return tomlkit.dumps(doc)
+
+
+def _load_ranges(
+    path: Path,
+    clip: vs.VideoNode,
+    expected_targets: int,
+    func: FuncExcept = get_descale_ranges,
+) -> list[list[tuple[int, int]]]:
+    try:
+        data = _RangeFileAdapter.validate_python(tomllib.loads(path.read_text(encoding="utf-8")))
+    except (tomllib.TOMLDecodeError, ValidationError) as err:
+        raise CustomValueError(f"Invalid TOML range file '{path}': {err}", func) from err
+
+    expected_keys = [f"target_{index}" for index in range(1, expected_targets + 1)]
+    if set(data) != set(expected_keys):
+        raise CustomValueError(
+            f"Expected keys {', '.join(expected_keys)} in '{path}', got {', '.join(sorted(data)) or 'none'}.",
+            func,
+        )
+
+    return [normalize_ranges(clip, data[key], exclusive=False) for key in expected_keys]
 
 
 def _get_scene_boundaries(clip: vs.VideoNode, scene_starts: Iterable[int]) -> list[int]:
