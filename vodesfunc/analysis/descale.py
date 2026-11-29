@@ -6,24 +6,18 @@ from math import isfinite
 from os import PathLike
 from pathlib import Path
 from statistics import fmean
-from tempfile import NamedTemporaryFile
-import tomllib
-from typing import TYPE_CHECKING
 
-from jetpytools import CustomStrEnum, CustomValueError, FuncExcept
-from pydantic import StrictInt, TypeAdapter, ValidationError
-import tomlkit
+from jetpytools import CustomStrEnum, CustomValueError
 from vsexprtools import ExprOp, norm_expr
 from vsmasktools import MaskLike, Sobel, normalize_mask
 from vstools import clip_data_gather, get_prop, merge_clip_props, normalize_ranges, vs
 
-if TYPE_CHECKING:
-    from .rescale import RescaleBuilder
+from .ranges import _load_ranges, _write_ranges
+from .targets import RescaleTarget, _get_kernel_radius, _get_luma, _get_rescaled, _get_source, _validate_targets
 
 __all__ = ["MetricMode", "get_descale_ranges"]
 
 type BorderCrop = bool | int | tuple[int, int, int, int]
-_RangeFileAdapter = TypeAdapter(dict[str, list[StrictInt | tuple[StrictInt, StrictInt]]])
 
 
 class MetricMode(CustomStrEnum):
@@ -36,7 +30,7 @@ class MetricMode(CustomStrEnum):
 
 
 def get_descale_ranges(
-    candidates: Sequence[RescaleBuilder],
+    candidates: Sequence[RescaleTarget],
     *,
     avg_error_thr: float,
     ind_error_thr: float,
@@ -51,7 +45,7 @@ def get_descale_ranges(
     """
     Find the scenes that best match each descale candidate.
 
-    Build all candidates from the same clip with `RescaleBuilder.descale()` or `RescaleBuilder.descale_raw()`.<br>
+    Build all candidates from the same clip using `RescaleBuilder` (with `descale()` / `descale_raw()`) or `vsscale.Rescale`.<br>
     The unique candidate with the lowest mean error wins if both its mean and peak frame error meet their limits.
 
     Example usage:
@@ -66,7 +60,7 @@ def get_descale_ranges(
 
     To get the final output from a list of targets, see `vodesfunc.apply_ranges`.
 
-    :param candidates:      Configured builders, in the order that ranges should be returned.
+    :param candidates:      Configured `RescaleBuilder` or `vsscale.Rescale` targets, in the order that ranges should be returned.
     :param avg_error_thr:   Maximum mean scene error in the selected metric's units.
     :param ind_error_thr:   Maximum individual frame error in the selected metric's units.
     :param scene_starts:    Zero-based scene starts. None detects cuts with SCXvid and an empty iterable uses one scene.
@@ -83,7 +77,7 @@ def get_descale_ranges(
 
     :return: One list of frame ranges per candidate for `vstools.replace_ranges()` or similar.
     """
-    source = candidates[0].funcutil.clip
+    source = _get_source(candidates[0])
     if not (avg_error_thr >= 0 and ind_error_thr >= 0):
         raise CustomValueError("Error thresholds must be nonnegative.", get_descale_ranges)
 
@@ -94,14 +88,13 @@ def get_descale_ranges(
     if borders_aware is None:
         borders_aware = 10 if use_sobel_score else 8
 
-    if any(getattr(candidate, "rescaled", None) is None for candidate in candidates):
-        raise CustomValueError("Call descale() or descale_raw() on every candidate before analysis.", get_descale_ranges)
+    _validate_targets(candidates, get_descale_ranges)
 
     cache = Path(filename) if filename else None
     if cache is not None and cache.exists():
         return _load_ranges(cache, source, len(candidates), get_descale_ranges)
 
-    luma = candidates[0].funcutil.work_clip
+    luma = _get_luma(candidates[0])
     scenes: Sequence[tuple[int, int]] | None = list(pairwise(_get_scene_boundaries(source, scene_starts))) if scene_starts is not None else None
     mask_args = {}
     is_sobel_mask = mask is Sobel or type(mask) is Sobel or (isinstance(mask, str) and mask.strip().lower() == "sobel")
@@ -121,62 +114,8 @@ def get_descale_ranges(
 
     ranges = [normalize_ranges(source, candidate_ranges, exclusive=False) for candidate_ranges in ranges]
     if cache is not None:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache.parent, delete_on_close=False) as handle:
-            handle.write(_dump_ranges(candidates, ranges))
-            handle.close()
-            Path(handle.name).replace(cache)
+        _write_ranges(cache, candidates, ranges)
     return ranges
-
-
-def _describe_candidate(candidate: RescaleBuilder) -> str:
-    args = candidate.descale_func_args
-    shift_top, shift_left = args.get("shift", (0, 0))
-    extras = [
-        *(
-            (f"descaled={candidate.descaled.width}x{candidate.descaled.height}",)
-            if (candidate.descaled.width, candidate.descaled.height) != (candidate.width, candidate.height)
-            else ()
-        ),
-        *((f"src_left={x:.10g}",) if (x := args.get("src_left", shift_left)) else ()),
-        *((f"src_top={y:.10g}",) if (y := args.get("src_top", shift_top)) else ()),
-        *((candidate.field_based.name,) if candidate.field_based.is_inter else ()),
-    ]
-    res = f"{candidate.width:.10g}x{candidate.height:.10g}"
-    return f"{candidate.kernel.pretty_string} | {res}" + (f" ({', '.join(extras)})" if extras else "")
-
-
-def _dump_ranges(candidates: Sequence[RescaleBuilder], ranges: Sequence[Sequence[tuple[int, int]]]) -> str:
-    doc = tomlkit.document()
-    doc.add(tomlkit.comment("Inclusive frame ranges for vodesfunc.apply_ranges (1-based RB_Target order)."))
-    for index, (candidate, candidate_ranges) in enumerate(zip(candidates, ranges, strict=True), start=1):
-        doc.add(tomlkit.nl())
-        doc.add(tomlkit.comment(f"Target {index}: {_describe_candidate(candidate)}"))
-        arr = tomlkit.array().multiline(True)
-        arr.extend([list(r) for r in candidate_ranges])
-        doc[f"target_{index}"] = arr
-    return tomlkit.dumps(doc)
-
-
-def _load_ranges(
-    path: Path,
-    clip: vs.VideoNode,
-    expected_targets: int,
-    func: FuncExcept = get_descale_ranges,
-) -> list[list[tuple[int, int]]]:
-    try:
-        data = _RangeFileAdapter.validate_python(tomllib.loads(path.read_text(encoding="utf-8")))
-    except (tomllib.TOMLDecodeError, ValidationError) as err:
-        raise CustomValueError(f"Invalid TOML range file '{path}': {err}", func) from err
-
-    expected_keys = [f"target_{index}" for index in range(1, expected_targets + 1)]
-    if set(data) != set(expected_keys):
-        raise CustomValueError(
-            f"Expected keys {', '.join(expected_keys)} in '{path}', got {', '.join(sorted(data)) or 'none'}.",
-            func,
-        )
-
-    return [normalize_ranges(clip, data[key], exclusive=False) for key in expected_keys]
 
 
 def _get_scene_boundaries(clip: vs.VideoNode, scene_starts: Iterable[int]) -> list[int]:
@@ -189,7 +128,7 @@ def _get_scene_boundaries(clip: vs.VideoNode, scene_starts: Iterable[int]) -> li
 
 def _get_scene_scores(
     source: vs.VideoNode,
-    candidates: Sequence[RescaleBuilder],
+    candidates: Sequence[RescaleTarget],
     scenes: Sequence[tuple[int, int]] | None,
     metric_mode: MetricMode,
     mask: vs.VideoNode | None,
@@ -198,7 +137,7 @@ def _get_scene_scores(
     pixel_error_thr: float,
     progress: bool = True,
 ) -> tuple[Sequence[tuple[int, int]], list[list[tuple[float, float]]]]:
-    blank = vs.core.std.BlankClip(width=1, height=1, format=vs.GRAY8, length=candidates[0].funcutil.work_clip.num_frames, keep=True)
+    blank = vs.core.std.BlankClip(width=1, height=1, format=vs.GRAY8, length=source.num_frames, keep=True)
     prefixes = [f"Descale{index}" for index in range(len(candidates))]
     score_props = [f"{prefix}Average" for prefix in prefixes]
     carriers = [
@@ -229,29 +168,26 @@ def _get_scene_scores(
         scenes = list(pairwise(_get_scene_boundaries(source, detected_starts)))
 
     frame_scores = (scores for _, scores in gathered)
-    candidate_scores = list[list[tuple[float, float]]]()
-    for errors in zip(*frame_scores, strict=True):
-        scene_scores = list[tuple[float, float]]()
-        for start, stop in scenes:
-            scores = errors[start:stop]
-            scene_scores.append((fmean(scores), max(scores)))
-        candidate_scores.append(scene_scores)
+    candidate_scores = [
+        [(fmean(errors[start:stop]), max(errors[start:stop])) for start, stop in scenes] for errors in zip(*frame_scores, strict=True)
+    ]
 
     return scenes, candidate_scores
 
 
 def _get_candidate_stats(
-    candidate: RescaleBuilder,
+    candidate: RescaleTarget,
     metric_mode: MetricMode,
     mask: vs.VideoNode | None,
     borders_aware: BorderCrop,
     pixel_error_thr: float,
     prop: str,
 ) -> vs.VideoNode:
-    clip = candidate.funcutil.work_clip
-    rescaled = clip.std.MaskedMerge(candidate.rescaled, mask) if mask is not None else candidate.rescaled
+    clip = _get_luma(candidate)
+    rescaled = _get_rescaled(candidate)
+    rescaled = clip.std.MaskedMerge(rescaled, mask) if mask is not None else rescaled
     if isinstance(borders_aware, bool):
-        borders_aware = candidate.kernel.kernel_radius if borders_aware else 0
+        borders_aware = _get_kernel_radius(candidate) if borders_aware else 0
     crops = (borders_aware,) * 4 if isinstance(borders_aware, int) else borders_aware
 
     if metric_mode is MetricMode.SOBEL_NORMALIZED:
