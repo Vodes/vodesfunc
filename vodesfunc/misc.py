@@ -1,4 +1,4 @@
-from vstools import vs, core, depth, get_y, get_h, get_w
+from vstools import vs, core, depth, get_y
 from vsexprtools import norm_expr
 from typing import Any
 from math import ceil
@@ -71,8 +71,8 @@ def get_border_crop(input_clip: vs.VideoNode, base: RescaleBase, override_window
     if base.height == input_clip.height:
         vertical_crop = (0, 0)
     else:
-        base_height = base.base_height or get_h(base.base_width, base.descaled) if base.base_width else base.height
-        src_top = base.descale_func_args.get("src_top", 0)
+        base_height = base.descaled.height
+        src_top = base.descale_func_args.get("src_top", base.descale_func_args.get("shift", (0, 0))[0])
 
         top = max(ceil(
             (-(base.height - 1) / 2 + kernel_window - src_top - 1)
@@ -89,8 +89,8 @@ def get_border_crop(input_clip: vs.VideoNode, base: RescaleBase, override_window
     if base.width == input_clip.width:
         horizontal_crop = (0, 0)
     else:
-        base_width = base.base_width or get_w(base.base_height, base.descaled) if base.base_height else base.width
-        src_left = base.descale_func_args.get("src_left", 0)
+        base_width = base.descaled.width
+        src_left = base.descale_func_args.get("src_left", base.descale_func_args.get("shift", (0, 0))[1])
 
         left = max(ceil(
             (-(base.width - 1) / 2 + kernel_window - src_left - 1)

@@ -119,8 +119,8 @@ class RescBuildNonFB(RescaleBase):
 
         self.height = args.get("src_height", clip.height)
         self.width = args.get("src_width", clip.width)
-        self.base_height = clip.height + 2  # Not sure what to do with these, they're only used for cropping the linemask with borderhandling
-        self.base_width = clip.width + 2
+        self.base_height = None
+        self.base_width = None
 
         if self.ignore_mask and not isinstance(self.ignore_mask, vs.VideoNode) and mode.lower() in ("wh", "hw"):
             if not callable(self.ignore_mask):
