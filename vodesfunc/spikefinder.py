@@ -1,6 +1,5 @@
 from jetpytools import SoftRange, normalize_ranges_to_list, normalize_list_to_ranges
 from vstools import (
-    initialize_clip,
     finalize_clip,
     Keyframes,
     get_depth,
@@ -9,7 +8,9 @@ from vstools import (
     FrameRangeN,
 )
 from muxtools import get_executable, PathLike, VideoFile, warn, make_output, ensure_path_exists, info, debug
-from vsmuxtools.video.encoders import VideoEncoder
+from muxtools.utils.dataclass import allow_extra, dataclass as pydantic_dataclass
+from vsmuxtools.video.encoders import FFMpegEncoder
+from wakepy import keep
 from dataclasses import dataclass
 import shlex
 import subprocess
@@ -20,43 +21,45 @@ from pathlib import Path
 __all__ = ["find_spikes"]
 
 
-@dataclass
-class NVENC_H265(VideoEncoder):
+@pydantic_dataclass(config=allow_extra)
+class NVENC_H265(FFMpegEncoder):
     """
     Uses ffmpeg to encode clip to a h265 stream via nvenc.
-    (Should this be in vsmuxtools?)
 
-    :param settings:        Can either be a string of your own settings or any of the 3 presets.
-    :param ensure_props:    Calls initialize_clip on the clip to have at the very least guessed props
+    :param settings:        Encoder settings passed to ffmpeg as a CLI string.
+    :param hdr10:           Preserve available static HDR10 metadata, supply explicit HDR10Metadata, or disable with False.
     """
 
     settings: str = ""
-    ensure_props: bool = True
 
-    def __post_init__(self):
-        self.executable = get_executable("ffmpeg")
+    def _pixfmt_for_clip(self, clip: vs.VideoNode) -> str:
+        pix_fmt = super()._pixfmt_for_clip(clip)
+        if pix_fmt == "yuv420p10le":
+            return "p010le"
+        return pix_fmt
 
+    @keep.running
     def encode(self, clip: vs.VideoNode, outfile: PathLike | None = None) -> VideoFile:
-        bits = get_depth(clip)
-        if bits > 10:
+        if get_depth(clip) > 10:
             warn("This encoder does not support a bit depth over 10.\nClip will be dithered to 10 bit.", self)
             clip = finalize_clip(clip, 10)
-            bits = 10
-        if self.ensure_props:
-            clip = initialize_clip(clip, bits)
-            clip = finalize_clip(clip, bits)
 
         out = make_output("encoded_nvenc", "mkv", user_passed=outfile)
 
-        args = [self.executable, "-hide_banner", "-v", "quiet", "-stats", "-f", "yuv4mpegpipe", "-i", "-", "-c:v", "hevc_nvenc"]
-        if self.settings:
-            args.extend(shlex.split(self.settings))
+        input_args, prop_args = self.input_args(clip)
+        settings_args = shlex.split(self.settings) if self.settings else []
+        custom_args = self.get_custom_args()
+        args = self._default_args() + input_args + ["-c:v", "hevc_nvenc"] + prop_args + settings_args + custom_args
         args.append(str(out))
 
         process = subprocess.Popen(args, stdin=subprocess.PIPE)
-        clip.output(process.stdin, y4m=True, progress_update=lambda x, y: self._update_progress(x, y))  # type: ignore
+        self.update_process_affinity(process.pid)
+        assert process.stdin
+        clip.output(process.stdin, y4m=True)
         process.communicate()
-        return VideoFile(out)
+
+        enc_settings = self.get_mediainfo_settings(settings_args + custom_args, False)
+        return VideoFile(out, tags=dict(ENCODER="ffmpeg hevc_nvenc", ENCODER_SETTINGS=enc_settings))
 
 
 @dataclass
@@ -141,7 +144,7 @@ def read_ranges_bookmarks(fileIn: Path) -> FrameRangesN:
 def find_spikes(
     clip: vs.VideoNode,
     threshold: int = 11500,
-    nvenc_settings: str = "-preset 3 -rc vbr_hq -pix_fmt p010le -b:v 6M -maxrate:v 22M",
+    nvenc_settings: str = "-preset p3 -rc vbr -multipass qres -b:v 6M -maxrate:v 22M",
     print_ranges: bool = False,
     export_file: None | PathLike = None,
     ignore_existing: bool = False,
