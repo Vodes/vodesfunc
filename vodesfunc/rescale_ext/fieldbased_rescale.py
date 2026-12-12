@@ -1,6 +1,6 @@
 from jetpytools import KwargsT
 from typing import Any
-from vstools import vs, FieldBased, padder
+from vstools import vs, FieldBased, Padder
 
 from .base import RescaleBase
 
@@ -34,9 +34,9 @@ class RescBuildFB(RescaleBase):
 
             match int(self.border_handling):
                 case 1:
-                    wclip = padder.COLOR(wclip, left, right, top, bottom, color=0)
+                    wclip = Padder(left, right, top, bottom).color(wclip, color=0)
                 case 2:
-                    wclip = padder.REPEAT(wclip, left, right, top, bottom)
+                    wclip = Padder(left, right, top, bottom).repeat(wclip)
                 case _:
                     pass
 
