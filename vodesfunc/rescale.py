@@ -21,8 +21,10 @@ from vsscale import ArtCNN
 from typing import Self
 import inspect
 
-from .rescale_ext import RescBuildFB, RescBuildNonFB, Ignore_Mask_Func
+from .rescale_ext.base import Ignore_Mask_Func
+from .rescale_ext.fieldbased_rescale import RescBuildFB
 from .rescale_ext.mixed_rescale import RescBuildMixed
+from .rescale_ext.regular_rescale import RescBuildNonFB
 
 __all__ = ["RescaleBuilder"]
 
@@ -184,7 +186,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
 
         for f in func:
             if not callable(f):
-                raise CustomValueError(f"post_descale: Function {f.__name__} is not callable!", self.post_descale)
+                raise CustomValueError(f"post_descale: Function {f!r} is not callable!", self.post_descale)
 
             self.descaled = f(self.descaled)
 
@@ -231,21 +233,26 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         if self.doubled:
             scaler = Scaler.ensure_obj(downscaler or Bilinear())
             self.linemask_clip = edgemaskFunc.edgemask(wclip, **kwargs)
-            self.linemask_clip = scaler.scale(self.linemask_clip, self.funcutil.work_clip.width, self.funcutil.work_clip.height, **self.post_crop)
+            self.linemask_clip = self._scale_doubled(self.linemask_clip, scaler)
         else:
             self.linemask_clip = edgemaskFunc.edgemask(wclip, **kwargs)
 
         self.linemask_clip = self._process_mask(self.linemask_clip, maximum_iter, inflate_iter, expand)
-
-        if self.border_handling:
-            from .misc import get_border_crop
-
-            borders = get_border_crop(self.funcutil.work_clip, self, kernel_window)
-            self.linemask_clip = self.linemask_clip.std.Crop(*borders).std.AddBorders(*borders, 1)
-
+        self.linemask_clip = self._apply_linemask_borders(self.linemask_clip, kernel_window)
         self.linemask_clip = limiter(self.linemask_clip)
 
         return self
+
+    def _scale_doubled(self, clip: vs.VideoNode, scaler: Scaler) -> vs.VideoNode:
+        return scaler.scale(clip, self.funcutil.work_clip.width, self.funcutil.work_clip.height, **self.post_crop)
+
+    def _apply_linemask_borders(self, mask: vs.VideoNode, kernel_window: int | None) -> vs.VideoNode:
+        if not self.border_handling:
+            return mask
+        from .misc import get_border_crop
+
+        borders = get_border_crop(self.funcutil.work_clip, self, kernel_window)
+        return mask.std.Crop(*borders).std.AddBorders(*borders, 1)
 
     def _errormask(
         self, mask: vs.VideoNode | float = 0.05, maximum_iter: int = 2, inflate_iter: int = 3, expand: int | tuple[int, int | None] = 0
@@ -320,7 +327,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
 
         for f in func:
             if not callable(f):
-                raise CustomValueError(f"post_double: Function {f.__name__} is not callable!", self.post_double)
+                raise CustomValueError(f"post_double: Function {f!r} is not callable!", self.post_double)
 
             self.doubled = f(self.doubled)
 
@@ -339,7 +346,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         if not self.doubled:
             raise SyntaxError("Downscale/Final is the last one that should be called in a chain!")
         wclip = self.funcutil.work_clip
-        self.upscaled = scaler.scale(self.doubled, wclip.width, wclip.height, **self.post_crop)
+        self.upscaled = self._scale_doubled(self.doubled, scaler)
         self._apply_masks()
         self.upscaled = self.upscaled.std.CopyFrameProps(wclip)
         return self

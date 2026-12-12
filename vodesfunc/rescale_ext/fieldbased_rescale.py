@@ -16,6 +16,12 @@ class RescBuildFB(RescaleBase):
         self.descale_func_args = KwargsT()
         self.descale_func_args.update(descale_args)
         self.post_crop = KwargsT()
+        self.rescale_args = KwargsT(
+            src_left=descale_args.get("src_left", shift[1]),
+            src_top=descale_args.get("src_top", shift[0]),
+            src_width=descale_args.get("src_width", self.descaled.width),
+            src_height=descale_args.get("src_height", self.descaled.height),
+        )
 
         if not self.border_handling:
             self.rescaled = self.kernel.scale(self.descaled, width=clip.width, height=clip.height)

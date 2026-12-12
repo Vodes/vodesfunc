@@ -24,4 +24,5 @@ from .spikefinder import *
 from .analysis import *
 
 from .rescale_ext.mixed_rescale import *
+from .rescale_ext.multi_rescale import *
 from .rescale_ext.scenes import *

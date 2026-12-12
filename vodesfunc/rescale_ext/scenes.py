@@ -1,24 +1,25 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from os import PathLike
-from pathlib import Path
 
-from vstools import replace_ranges, vs
+from jetpytools import CustomValueError, SPath, SPathLike
+from vstools import FormatsMismatchError, LengthMismatchError, ResolutionsMismatchError, check_variable, core, vs
 
 from ..analysis.ranges import _load_ranges
 from ..analysis.targets import RescaleTarget, _get_final, _get_source
+from .multi_rescale import _flatten_ranges
 
 __all__ = ["apply_ranges"]
 
 
 def apply_ranges(
     targets: Sequence[RescaleTarget],
-    filename: str | PathLike[str],
+    filename: SPathLike,
 ) -> vs.VideoNode:
     """Apply saved descale ranges to prepared targets in candidate order.
 
     Generate the range file with `get_descale_ranges` and prepare each selected `RescaleBuilder` (for `final()`) or `vsscale.Rescale` target.
+    For `RescaleBuilder` targets, prefer `MultiRescaleBuilder(targets, filename)` to share a single upscaler instance across all targets.
     The `RB_Target` frame prop is the 1-based target index, or 0 for unassigned source frames.
 
     Example usage:
@@ -27,9 +28,12 @@ def apply_ranges(
             RescaleBuilder(src).descale_raw(Bicubic(0, 1), 960, 540, src_width=960, src_left=-0.0625, src_top=-0.0625, src_height=540),
             RescaleBuilder(src).descale(Lanczos(3), 960, 540),
         ]
-        targets = [t.double().linemask().errormask().downscale() for t in targets]
-
         get_descale_ranges(targets, avg_error_thr=0.04, ind_error_thr=0.06, filename="example.toml")
+
+        # Single upscaler instance (recommended for RescaleBuilder):
+        _, clip = MultiRescaleBuilder(targets, "example.toml").double().linemask().errormask().downscale().final()
+
+        # Or with already-prepared targets / vsscale.Rescale:
         clip = apply_ranges(targets, filename="example.toml")
     ```
 
@@ -38,11 +42,20 @@ def apply_ranges(
 
     :return:            Final output of the picked target or the unfiltered input clip when none matched.
     """
-    source = _get_source(targets[0])
-    result = source.std.SetFrameProps(RB_Target=0)
-    scene_ranges = _load_ranges(Path(filename), source, len(targets), apply_ranges)
-    for index, (target, ranges) in enumerate(zip(targets, scene_ranges, strict=True), start=1):
-        if ranges:
-            clip = _get_final(target, source).std.SetFrameProps(RB_Target=index)
-            result = replace_ranges(result, clip, ranges, exclusive=False)
-    return result
+    if not targets:
+        raise CustomValueError("At least one target is required.", apply_ranges)
+    sources = [_get_source(target) for target in targets]
+    for s in sources:
+        check_variable(s, apply_ranges)
+    FormatsMismatchError.check(apply_ranges, *sources)
+    ResolutionsMismatchError.check(apply_ranges, *sources)
+    LengthMismatchError.check(apply_ranges, *sources)
+
+    source = sources[0]
+    scene_ranges = _load_ranges(SPath(filename), source, len(targets), apply_ranges)
+    flat_ranges = _flatten_ranges(scene_ranges, func=apply_ranges)
+    if not flat_ranges:
+        return source.std.SetFrameProp("RB_Target", intval=0)
+
+    clips = [_get_final(target, source) if ranges else source for target, ranges in zip(targets, scene_ranges, strict=True)]
+    return core.paddedcell.Select(clips, default=source, ranges=flat_ranges, prop="RB_Target", set_prop=True)

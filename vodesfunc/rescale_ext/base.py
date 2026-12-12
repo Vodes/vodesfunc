@@ -1,11 +1,26 @@
+from enum import IntEnum
 from jetpytools import KwargsT
-from vstools import FunctionUtil, vs, FieldBased, core, VSObject
+from vstools import FunctionUtil, vs, FieldBased, VSObject
 from vskernels import Kernel, BorderHandling, SampleGridModel
 from vsscale import ScalingArgs
-from typing import Self, MutableMapping, TYPE_CHECKING, Callable
+from typing import Self, Callable
 from abc import abstractmethod
 
-__all__ = ["RescaleBase", "RescaleNumbers", "Ignore_Mask_Func"]
+__all__ = ["DiffMode", "RescaleBase", "RescaleNumbers", "Ignore_Mask_Func"]
+
+
+class DiffMode(IntEnum):
+    """Mode used to calculate the difference between rescale and input clip."""
+
+    MAE = 1
+    """Mean Absolute Error"""
+
+    MSE = 2
+    """Mean Squared Error"""
+
+    GET_NATIVE = 3
+    """Weird headcraft from getnative"""
+
 
 Ignore_Mask_Func = Callable[[vs.VideoNode, ScalingArgs, Kernel, BorderHandling], vs.VideoNode]
 
@@ -34,29 +49,11 @@ class RescaleBase(RescaleNumbers, VSObject):
     doubled: vs.VideoNode | None = None
     linemask_clip: vs.VideoNode | None = None
     errormask_clip: vs.VideoNode | None = None
+    final_mask: vs.VideoNode | None = None
 
     @abstractmethod
     def final(self) -> tuple[Self, vs.VideoNode]: ...
 
-    def _return_creditmask(self) -> vs.VideoNode:
-        return self.errormask_clip if isinstance(self.errormask_clip, vs.VideoNode) else core.std.BlankClip(self.funcutil.work_clip)
-
-    def _return_linemask(self) -> vs.VideoNode:
-        return self.linemask_clip if isinstance(self.linemask_clip, vs.VideoNode) else core.std.BlankClip(self.funcutil.work_clip)
-
     def __vs_del__(self, core_id: int) -> None:
-        if not TYPE_CHECKING:
-            self.descaled = None
-            self.rescaled = None
-        self.upscaled = None
-        self.doubled = None
-        self.linemask_clip = None
-        self.errormask_clip = None
         self.ignore_mask = False
-        for v in self.__dict__.values():
-            if not isinstance(v, MutableMapping):
-                continue
-
-            for k2, v2 in v.items():
-                if isinstance(v2, vs.VideoNode):
-                    v[k2] = None
+        super().__vs_del__(core_id)

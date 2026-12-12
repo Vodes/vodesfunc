@@ -16,6 +16,10 @@ type RescaleTarget = RescaleBuilder | Rescale
 
 
 def _validate_targets(targets: Sequence[RescaleTarget], func: FuncExcept) -> None:
+    from ..rescale_ext.multi_rescale import MultiRescaleBuilder
+
+    if any(isinstance(target, MultiRescaleBuilder) for target in targets):
+        raise CustomValueError("MultiRescaleBuilder instances cannot be used as analysis candidates.", func)
     if any(not isinstance(target, Rescale) and getattr(target, "rescaled", None) is None for target in targets):
         raise CustomValueError("Call descale() or descale_raw() on every RescaleBuilder candidate before analysis.", func)
 
