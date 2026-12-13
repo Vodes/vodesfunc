@@ -81,10 +81,10 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         :param field_based:         To descale a cross-converted/interlaced clip.
                                     Will try to take the prop from the clip if `None` was passed.
         :param ignore_mask:         Manual mask of areas to ignore in the descale process. This is most commonly used to avoid clipping.\n
-                                    `True` will generate a mask to avoid clipping on borders. This is implemented in `border_clipping_mask` in this package.\n
+                                    `True` will generate a mask to avoid clipping on borders. This is implemented in [`border_clipping_mask`][vodesfunc.rescale_ext.ignoremask.border_clipping_mask] in this package.\n
                                     You can also pass your own function to generate a mask using all arguments and for both steps.\n
                                     See the aforementioned function for how this works.
-        :param sample_grid_model:   See the [vs-jetpack docs](https://jaded-encoding-thaumaturgy.github.io/vs-jetpack/api/vskernels/types/#vskernels.types.SampleGridModel) for this.\n
+        :param sample_grid_model:   See [`SampleGridModel`][SampleGridModel] for this.\n
                                     This param will only be used as a fallback if the kernel doesn't have one passed to it.\n
                                     Do note that this will always show up as `MATCH_EDGES` in `descale_func_args` and `rescale_args` since shifts are handled internally in ScalingArgs.
         """
@@ -145,7 +145,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         :param mode:                Whether to descale only height, only width, or both.
                                     "h" or "w" respectively for the former two.
         :param ignore_mask:         Manual mask of areas to ignore in the descale process. This is most commonly used to avoid clipping.\n
-                                    `True` will generate a mask to avoid clipping on borders. This is implemented in `border_clipping_mask` in this package.\n
+                                    `True` will generate a mask to avoid clipping on borders. This is implemented in [`border_clipping_mask`][vodesfunc.rescale_ext.ignoremask.border_clipping_mask] in this package.\n
                                     You can also pass your own function to generate a mask using all arguments and for both steps.\n
                                     See the aforementioned function for how this works.
         """
@@ -206,15 +206,15 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         """
         A function to apply a linemask to the final output.
 
-        :param mask:            This can be a masking function like `Kirsch` (also the default if `None`) or a clip.
-        :param downscaler:      Downscaler to use if creating a linemask on the doubled clip. Defaults to `Bilinear` if `None`.
+        :param mask:            This can be a masking function like [`Kirsch`][Kirsch] (also the default if `None`) or a clip.
+        :param downscaler:      Downscaler to use if creating a linemask on the doubled clip. Defaults to [`Bilinear`][Bilinear] if `None`.
         :param maximum_iter:    Apply std.Maximum x amount of times
         :param inflate_iter:    Apply std.inflate x amount of times
         :param expand:          Apply an ellipse morpho expand with the passed amount.
                                 Can be a tuple of (horizontal, vertical) or a single value for both.
         :param kernel_window:   To override kernel radius used in case of border_handling being used.
         :param prefilter:       Prefilter the input clip for the mask function.\n
-                                `True` will call `prefilter_to_full_range`. `False` to disable.
+                                `True` will call [`prefilter_to_full_range`][prefilter_to_full_range]. `False` to disable.
         :param **kwargs:        Any other params to pass to the edgemask creation. For example `lthr` or `hthr`.
         """
         if self.upscaled:
@@ -366,7 +366,7 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
     def final(self) -> tuple[Self, vs.VideoNode]:
         """
         This is the last function in the chain that also returns the final clip.
-        It internally calls `downscale` if you haven't done so before and then merges the resulting clip with the input chroma, if any.
+        It internally calls [`downscale`][..downscale] if you haven't done so before and then merges the resulting clip with the input chroma, if any.
 
         :return: A tuple of this class and the resulting final rescale.
         """

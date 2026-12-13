@@ -45,7 +45,7 @@ def get_descale_ranges(
     """
     Find the scenes that best match each descale candidate.
 
-    Build all candidates from the same clip using `RescaleBuilder` (with `descale()` / `descale_raw()`) or `vsscale.Rescale`.<br>
+    Build all candidates from the same clip using [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] (with [`descale()`][vodesfunc.rescale.RescaleBuilder.descale] / [`descale_raw()`][vodesfunc.rescale.RescaleBuilder.descale_raw]) or [`vsscale.Rescale`][vsscale.rescale.Rescale].<br>
     The unique candidate with the lowest mean error wins if both its mean and peak frame error meet their limits.
 
     Example usage:
@@ -58,9 +58,9 @@ def get_descale_ranges(
         results = get_descale_ranges(targets, avg_error_thr=0.04, ind_error_thr=0.06)
     ```
 
-    To get the final output from a list of targets, see `vodesfunc.apply_ranges`.
+    To get the final output from a list of targets, see [`vodesfunc.apply_ranges`][vodesfunc.rescale_ext.scenes.apply_ranges].
 
-    :param candidates:      Configured `RescaleBuilder` or `vsscale.Rescale` targets, in the order that ranges should be returned.
+    :param candidates:      Configured [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] or [`vsscale.Rescale`][vsscale.rescale.Rescale] targets, in the order that ranges should be returned.
     :param avg_error_thr:   Maximum mean scene error in the selected metric's units.
     :param ind_error_thr:   Maximum individual frame error in the selected metric's units.
     :param scene_starts:    Zero-based scene starts. None detects cuts with SCXvid and an empty iterable uses one scene.
@@ -75,7 +75,7 @@ def get_descale_ranges(
                             Delete the file to rerun analysis after changing the source, targets, or settings.
     :param progress:        Display a progress bar during analysis.
 
-    :return: One list of frame ranges per candidate for `vstools.replace_ranges()` or similar.
+    :return: One list of frame ranges per candidate for [`vstools.replace_ranges()`][vstools.functions.ranges.replace_ranges] or similar.
     """
     source = _get_source(candidates[0])
     if not (avg_error_thr >= 0 and ind_error_thr >= 0):

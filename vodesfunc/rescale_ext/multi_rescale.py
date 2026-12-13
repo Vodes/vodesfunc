@@ -83,9 +83,13 @@ def _validate_targets(targets: Sequence[RescaleBuilder], func: FuncExcept) -> vs
 
 class MultiRescaleBuilder(RescaleBuilder):
     """
-    Combines multiple already-descaled `RescaleBuilder` targets into a single padded canvas so only
+    Combines multiple already-descaled [`RescaleBuilder`][RescaleBuilder] targets into a single padded canvas so only
     one upscaler instance is created, while reusing `RescaleBuilder`'s masking, `post_double`,
     downscaling, and finalization pipeline.
+
+    Unassigned frames (not included in any of the ranges, or `0` from `prop_src` / [`from_diff`][.from_diff])<br>
+    return the original input, with the `RB_Target` prop (or custom `prop`) set to `0`.<br>
+    Others are indexed starting from `1`.
 
     Example usage:
     ```py

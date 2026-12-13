@@ -18,9 +18,12 @@ def apply_ranges(
 ) -> vs.VideoNode:
     """Apply saved descale ranges to prepared targets in candidate order.
 
-    Generate the range file with `get_descale_ranges` and prepare each selected `RescaleBuilder` (for `final()`) or `vsscale.Rescale` target.
-    For `RescaleBuilder` targets, prefer `MultiRescaleBuilder(targets, filename)` to share a single upscaler instance across all targets.
-    The `RB_Target` frame prop is the 1-based target index, or 0 for unassigned source frames.
+    Generate the range file with [`get_descale_ranges`][vodesfunc.analysis.descale.get_descale_ranges] and prepare each selected [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] (for [`final()`][vodesfunc.rescale.RescaleBuilder.final]) or [`vsscale.Rescale`][vsscale.rescale.Rescale] target.
+
+    For [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] targets, prefer [`MultiRescaleBuilder`][vodesfunc.rescale_ext.multi_rescale.MultiRescaleBuilder]`(targets, filename)` to share a single upscaler instance across all targets.
+
+    Unassigned frames (not included in any of the ranges) return the original input, with the `RB_Target` prop set to `0`.<br>
+    Others are indexed starting from `1`.
 
     Example usage:
     ```py
@@ -37,8 +40,8 @@ def apply_ranges(
         clip = apply_ranges(targets, filename="example.toml")
     ```
 
-    :param targets:     List of `RescaleBuilder` or `vsscale.Rescale` targets to be used and picked from.
-    :param filename:    TOML file containing the results of a previous `get_descale_ranges` run.
+    :param targets:     List of [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] or [`vsscale.Rescale`][vsscale.rescale.Rescale] targets to be used and picked from.
+    :param filename:    TOML file containing the results of a previous [`get_descale_ranges`][vodesfunc.analysis.descale.get_descale_ranges] run.
 
     :return:            Final output of the picked target or the unfiltered input clip when none matched.
     """

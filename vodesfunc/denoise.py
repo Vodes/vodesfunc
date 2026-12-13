@@ -1,7 +1,22 @@
 from jetpytools import KwargsT, classproperty, normalize_seq
-from vstools import vs, core, get_y, get_u, get_v, depth, get_depth, join, split, get_var_infos, FunctionUtil, get_video_format, Planes
+from vstools import (
+    vs,
+    core,
+    get_y,
+    get_u,
+    get_v,
+    depth,
+    get_depth,
+    join,
+    split,
+    get_var_infos,
+    FunctionUtil,
+    get_video_format,
+    Planes,
+    VSFunctionNoArgs,
+)
 from vsrgtools import contrasharpening
-from vsdenoise import MVToolsPreset, SearchMode, prefilter_to_full_range, Prefilter, MVTools, mc_clamp
+from vsdenoise import MVToolsPreset, SearchMode, prefilter_to_full_range, Prefilter, PrefilterLike, MVTools, mc_clamp
 
 from inspect import signature
 from typing import Any, Callable, Sequence
@@ -46,7 +61,7 @@ class MVPresets:
 def VMDegrain(
     src: vs.VideoNode,
     thSAD: int = 60,
-    prefilter: vs.VideoNode | Prefilter | int = 2,
+    prefilter: vs.VideoNode | PrefilterLike | VSFunctionNoArgs | int = Prefilter.MINBLUR(radius=2, full_range=True),
     smooth: bool = True,
     block_size: int | None = None,
     refine: int = 2,
@@ -118,7 +133,7 @@ def schizo_denoise(
     thSAD: int = 60,
     radius: int | Sequence[int] = 2,
     nlm_a: int = 2,
-    prefilter: vs.VideoNode | Prefilter | int = 2,
+    prefilter: vs.VideoNode | PrefilterLike | VSFunctionNoArgs | int = Prefilter.MINBLUR(radius=2, full_range=True),
     gpu: bool | Sequence[bool] = True,
     csharp: int | bool | Callable[[vs.VideoNode, vs.VideoNode, MVTools], vs.VideoNode] = False,
     use_nlmeans: bool = True,
@@ -136,13 +151,13 @@ def schizo_denoise(
     :param radius:      Temporal Radius used for BM3D and NLMeans.
                         Int or list of ints in this order [bm3d, nlm]
     :param prefilter:   vsdenoise Prefilter or prefiltered clip to use for mvtools.
-                        Defaults to MINBLUR3
+                        Defaults to [`Prefilter.MINBLUR`][vsdenoise.prefilters.Prefilter.MINBLUR]`(radius=2, full_range=True)`.
     :param gpu:         Uses GPU plugins for BM3D and NLMeans respectively if available (`[bm3d, nlm]`).\n
                         BM3D uses `bm3dvk2` (Vulkan) and falls back to `vszip` on CPU.\n
                         NLMeans prefers `vszipcu` over `vszipcl` and falls back to `vszip` on CPU.
     :param csharp:      Apply contrasharpening after denoising.\n
-                        True defaults to [mc_clamp](https://jaded-encoding-thaumaturgy.github.io/vs-jetpack/api/vsdenoise/funcs#vsdenoise.funcs.mc_clamp) while False obviously disables it.\n
-                        Integers are passed to the usual [contrasharpening](https://jaded-encoding-thaumaturgy.github.io/vs-jetpack/api/vsrgtools/contra#vsrgtools.contra.contrasharpening) function.\n
+                        True defaults to [`mc_clamp`][mc_clamp] while False obviously disables it.\n
+                        Integers are passed to the usual [`contrasharpening`][contrasharpening] function.\n
                         The callable inputs are filtered, source and mvtools globals.
     :param use_nlmeans: Use NLMeans for chroma denoising. If False, BM3D (with MVTools ref) is used for chroma as well.
     :param kwargs:      Any parameters you might wanna pass to bm3d or mvtools.\n
