@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from jetpytools import CustomValueError, FuncExcept
 from vsscale import Rescale
-from vstools import depth, get_y, vs
+from vstools import LengthMismatchError, ResolutionsMismatchError, check_variable, depth, get_y, vs
 
 if TYPE_CHECKING:
     from ..rescale import RescaleBuilder
@@ -18,10 +18,18 @@ type RescaleTarget = RescaleBuilder | Rescale
 def _validate_targets(targets: Sequence[RescaleTarget], func: FuncExcept) -> None:
     from ..rescale_ext.multi_rescale import MultiRescaleBuilder
 
+    if not targets:
+        raise CustomValueError("At least one candidate is required.", func)
     if any(isinstance(target, MultiRescaleBuilder) for target in targets):
         raise CustomValueError("MultiRescaleBuilder instances cannot be used as analysis candidates.", func)
     if any(not isinstance(target, Rescale) and getattr(target, "rescaled", None) is None for target in targets):
         raise CustomValueError("Call descale() or descale_raw() on every RescaleBuilder candidate before analysis.", func)
+    sources = [_get_source(target) for target in targets]
+    for source in sources:
+        check_variable(source, func)
+    if len(sources) > 1:
+        ResolutionsMismatchError.check(func, *sources)
+        LengthMismatchError.check(func, *sources)
 
 
 def _get_source(target: RescaleTarget) -> vs.VideoNode:
@@ -40,6 +48,13 @@ def _get_rescaled(target: RescaleTarget) -> vs.VideoNode:
 
 def _get_kernel_radius(target: RescaleTarget) -> int:
     return target._kernel.kernel_radius if isinstance(target, Rescale) else target.kernel.kernel_radius
+
+
+def _get_target_crop(target: RescaleTarget) -> tuple[int, int, int, int]:
+    if isinstance(target, Rescale):
+        left, right, top, bottom = target._crop
+        return (left, right, top, bottom)
+    return (0, 0, 0, 0)
 
 
 def _get_final(target: RescaleTarget, source: vs.VideoNode) -> vs.VideoNode:

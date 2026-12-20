@@ -157,8 +157,8 @@ class MultiRescaleBuilder(RescaleBuilder):
                     for r in ranges
                 ]
             self._active = [i for i, r in enumerate(norm) if r]
-            self._active_ranges = _flatten_ranges([norm[i] for i in self._active], func=self.__class__)
             self._orig_ranges = _flatten_ranges(norm, func=self.__class__)
+            self._active_ranges = _flatten_ranges([norm[i] for i in self._active], func=self.__class__)
 
         wclip = self.funcutil.work_clip
         self.rescaled = self._select([self.targets[i].rescaled for i in self._active], wclip) if self._active else wclip
@@ -242,8 +242,8 @@ class MultiRescaleBuilder(RescaleBuilder):
         else:
             mux_kwargs["ranges"] = self._active_ranges
         muxed = core.paddedcell.MuxPad([t.descaled for t in active_targets], **mux_kwargs)
-        if self._prop_src is None and self._active != list(range(len(self.targets))):
-            muxed = core.paddedcell.Select([muxed] * len(self.targets), default=muxed, ranges=self._orig_ranges, prop="RB_Target", set_prop=True)
+        if self._prop_src is None and (self._active != list(range(len(self.targets))) or self._prop_name != "RB_Target"):
+            muxed = core.paddedcell.Select([muxed] * len(self.targets), default=muxed, ranges=self._orig_ranges, prop=self._prop_name, set_prop=True)
         self.descaled = muxed
         super().double(upscaler)
         self._restore_doubled_props()
