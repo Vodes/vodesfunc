@@ -88,7 +88,8 @@ class MultiRescaleBuilder(RescaleBuilder):
     downscaling, and finalization pipeline.
 
     Unassigned frames (not included in any of the ranges, or `0` from `prop_src` / [`from_diff`][.from_diff])<br>
-    return the original input, with the `RB_Target` prop (or custom `prop`) set to `0`.<br>
+    return the original input, with the `RB_Target` prop (or custom `prop`) set to `0`
+    and a `RB_Kernel` prop set to `Unscaled`.<br>
     Others are indexed starting from `1`.
 
     Example usage:
@@ -308,10 +309,15 @@ class MultiRescaleBuilder(RescaleBuilder):
 
     def final(self) -> tuple[Self, vs.VideoNode]:
         """Merge downscaled luma with source chroma, restore unassigned frames verbatim, and stamp the target frame prop."""
-        source = self.funcutil.clip
+        source = self.funcutil.clip.std.SetFrameProp("RB_Kernel", data="Unscaled")
         if not self._active:
             self.upscaled = self.funcutil.work_clip
             return (self, source.std.SetFrameProp(self._prop_name, intval=0))
         _, rescaled_full = super().final()
-        out = self._select([rescaled_full] * len(self.targets), source, orig_ids=True, set_prop=True)
+        out = self._select(
+            [rescaled_full.std.SetFrameProp("RB_Kernel", data=str(t.kernel)) for t in self.targets],
+            source,
+            orig_ids=True,
+            set_prop=True,
+        )
         return (self, out)
