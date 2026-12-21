@@ -21,6 +21,7 @@ from vsscale import ArtCNN
 from typing import Self
 import inspect
 
+from .analysis.targets import _describe_target
 from .rescale_ext.base import Ignore_Mask_Func
 from .rescale_ext.fieldbased_rescale import RescBuildFB
 from .rescale_ext.mixed_rescale import RescBuildMixed
@@ -363,19 +364,23 @@ class RescaleBuilder(RescBuildFB, RescBuildNonFB, RescBuildMixed):
         elif isinstance(self.linemask_clip, vs.VideoNode):
             self.upscaled = wclip.std.MaskedMerge(self.upscaled, self.linemask_clip)
 
-    def final(self) -> tuple[Self, vs.VideoNode]:
-        """
-        This is the last function in the chain that also returns the final clip.
-        It internally calls [`downscale`][..downscale] if you haven't done so before and then merges the resulting clip with the input chroma, if any.
-
-        :return: A tuple of this class and the resulting final rescale.
-        """
+    def _final_clip(self) -> vs.VideoNode:
         if not self.upscaled:
             self.downscale()
         if not self.upscaled:
             raise TypeError("No downscaled clip has been generated yet!")
 
-        return (self, self.funcutil.return_clip(self.upscaled))
+        return self.funcutil.return_clip(self.upscaled)
+
+    def final(self) -> tuple[Self, vs.VideoNode]:
+        """
+        This is the last function in the chain that also returns the final clip.
+        It internally calls [`downscale`][..downscale] if you haven't done so before, merges the resulting clip with the input chroma (if any),
+        and stamps the `RB_TargetDesc` frame property.
+
+        :return: A tuple of this class and the resulting final rescale.
+        """
+        return (self, self._final_clip().std.SetFrameProp("RB_TargetDesc", data=_describe_target(self)))
 
     def _process_mask(
         self, mask: vs.VideoNode, maximum_iter: int = 0, inflate_iter: int = 0, expand: int | tuple[int, int | None] = 0

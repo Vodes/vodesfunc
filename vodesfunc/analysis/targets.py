@@ -58,7 +58,9 @@ def _get_target_crop(target: RescaleTarget) -> tuple[int, int, int, int]:
 
 
 def _get_final(target: RescaleTarget, source: vs.VideoNode) -> vs.VideoNode:
-    return depth(target.upscale, source) if isinstance(target, Rescale) else target.final()[1]
+    if isinstance(target, Rescale):
+        return depth(target.upscale, source).std.SetFrameProp("RB_TargetDesc", data=_describe_target(target))
+    return target.final()[1]
 
 
 def _describe_target(target: RescaleTarget) -> str:

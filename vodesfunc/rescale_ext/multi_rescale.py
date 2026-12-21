@@ -34,6 +34,7 @@ from vstools import (
 )
 
 from ..analysis.ranges import _load_ranges
+from ..analysis.targets import _describe_target
 from ..rescale import RescaleBuilder
 from .base import DiffMode
 
@@ -88,8 +89,8 @@ class MultiRescaleBuilder(RescaleBuilder):
     downscaling, and finalization pipeline.
 
     Unassigned frames (not included in any of the ranges, or `0` from `prop_src` / [`from_diff`][.from_diff])<br>
-    return the original input, with the `RB_Target` prop (or custom `prop`) set to `0`.<br>
-    Others are indexed starting from `1`.
+    return the original input, with the `RB_Target` prop (or custom `prop`) set to `0` and `RB_TargetDesc` set to `"Unscaled"`.<br>
+    Others are indexed starting from `1` with `RB_TargetDesc` describing the chosen target.
 
     Example usage:
     ```py
@@ -307,11 +308,16 @@ class MultiRescaleBuilder(RescaleBuilder):
         return self
 
     def final(self) -> tuple[Self, vs.VideoNode]:
-        """Merge downscaled luma with source chroma, restore unassigned frames verbatim, and stamp the target frame prop."""
-        source = self.funcutil.clip
+        """Merge downscaled luma with source chroma, restore unassigned frames verbatim, and stamp target frame props."""
+        source = self.funcutil.clip.std.SetFrameProp("RB_TargetDesc", data="Unscaled")
         if not self._active:
             self.upscaled = self.funcutil.work_clip
             return (self, source.std.SetFrameProp(self._prop_name, intval=0))
-        _, rescaled_full = super().final()
-        out = self._select([rescaled_full] * len(self.targets), source, orig_ids=True, set_prop=True)
+        rescaled_full = self._final_clip()
+        out = self._select(
+            [rescaled_full.std.SetFrameProp("RB_TargetDesc", data=_describe_target(t)) for t in self.targets],
+            source,
+            orig_ids=True,
+            set_prop=True,
+        )
         return (self, out)

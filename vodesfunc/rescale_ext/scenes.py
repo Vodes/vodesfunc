@@ -22,8 +22,8 @@ def apply_ranges(
 
     For [`RescaleBuilder`][vodesfunc.rescale.RescaleBuilder] targets, prefer [`MultiRescaleBuilder`][vodesfunc.rescale_ext.multi_rescale.MultiRescaleBuilder]`(targets, filename)` to share a single upscaler instance across all targets.
 
-    Unassigned frames (not included in any of the ranges) return the original input, with the `RB_Target` prop set to `0`.<br>
-    Others are indexed starting from `1`.
+    Unassigned frames (not included in any of the ranges) return the original input, with the `RB_Target` prop set to `0` and `RB_TargetDesc` set to `"Unscaled"`.<br>
+    Others are indexed starting from `1` with `RB_TargetDesc` describing the chosen target.
 
     Example usage:
     ```py
@@ -57,8 +57,9 @@ def apply_ranges(
     source = sources[0]
     scene_ranges = _load_ranges(SPath(filename), source, len(targets), apply_ranges)
     flat_ranges = _flatten_ranges(scene_ranges, func=apply_ranges)
+    unscaled = source.std.SetFrameProp("RB_TargetDesc", data="Unscaled")
     if not flat_ranges:
-        return source.std.SetFrameProp("RB_Target", intval=0)
+        return unscaled.std.SetFrameProp("RB_Target", intval=0)
 
-    clips = [_get_final(target, source) if ranges else source for target, ranges in zip(targets, scene_ranges, strict=True)]
-    return core.paddedcell.Select(clips, default=source, ranges=flat_ranges, prop="RB_Target", set_prop=True)
+    clips = [_get_final(target, source) if ranges else unscaled for target, ranges in zip(targets, scene_ranges, strict=True)]
+    return core.paddedcell.Select(clips, default=unscaled, ranges=flat_ranges, prop="RB_Target", set_prop=True)
